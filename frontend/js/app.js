@@ -1,26 +1,48 @@
 document.getElementById('signup-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const btn = e.target.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+
+  const alertEl = document.getElementById('auth-alert');
+
   try {
     const full_name = document.getElementById('signup-name').value;
     const email = document.getElementById('signup-email').value;
     const password = document.getElementById('signup-password').value;
 
-    const data = await apiFetch('/api/auth/signup', {
+    await apiFetch('/api/auth/signup', {
       method: 'POST',
       body: JSON.stringify({ full_name, email, password })
     });
 
-    // Ayaw i-save ang session para dili modiretso sa dashboard/onboarding
+    // I-clear ang sign up form
     e.target.reset();
 
-    // I-switch balik sa Log In tab (kung naay tab button/link sa imong HTML)
-    const loginTabBtn = document.querySelector('[data-bs-target="#login-tab"], #login-tab-btn, [data-tab="login"]');
+    // Pangitaon ug i-click ang "Log In" tab button sa page
+    const loginTabBtn = Array.from(document.querySelectorAll('button, a')).find(
+      (el) => el.textContent.trim().toLowerCase() === 'log in'
+    );
     if (loginTabBtn) {
       loginTabBtn.click();
     }
 
-    showAuthAlert('Account created! Please log in with your email and password.', 'success');
+    // Ipakita ang green success message
+    if (alertEl) {
+      alertEl.className = 'alert alert-success py-2 small';
+      alertEl.textContent = 'Account created! Please log in with your email and password.';
+      alertEl.classList.remove('d-none');
+    } else {
+      alert('Account created! Please log in with your email and password.');
+    }
   } catch (err) {
-    showAuthAlert(err.message);
+    if (alertEl) {
+      alertEl.className = 'alert alert-danger py-2 small';
+      alertEl.textContent = err.message;
+      alertEl.classList.remove('d-none');
+    } else {
+      alert(err.message);
+    }
+  } finally {
+    if (btn) btn.disabled = false;
   }
 });
