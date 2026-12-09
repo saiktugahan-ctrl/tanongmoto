@@ -28,6 +28,13 @@ function showAuthAlert(message, type = 'danger') {
   el.classList.remove('d-none');
 }
 
+function clearAuthAlert() {
+  const el = document.getElementById('auth-alert');
+  if (!el) return;
+  el.textContent = '';
+  el.classList.add('d-none');
+}
+
 function showToast(message, type = 'success') {
   const el = document.getElementById('global-toast');
   if (!el) return;
@@ -96,11 +103,13 @@ function logout() {
   document.getElementById('login-form')?.reset();
   document.getElementById('login-email').value = '';
   document.getElementById('login-password').value = '';
+  clearAuthAlert();
   showSection('auth-section');
 }
 
 async function enterAppAfterAuth() {
   try {
+    clearAuthAlert();
     const data = await apiFetch('/api/motorcycles');
     motorcycles = data.motorcycles || [];
 
@@ -501,11 +510,12 @@ function renderChatHistory() {
 // ==========================================
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  clearAuthAlert();
   const btn = e.target.querySelector('button[type="submit"]');
   if (btn) btn.disabled = true;
 
   try {
-    const email = document.getElementById('login-email').value;
+    const email = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-password').value;
     const data = await apiFetch('/api/auth/login', {
       method: 'POST',
@@ -522,14 +532,24 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
 
 document.getElementById('signup-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  clearAuthAlert();
+
   const btn = e.target.querySelector('button[type="submit"]');
+  const full_name = document.getElementById('signup-name').value.trim();
+  const email = document.getElementById('signup-email').value.trim();
+  const password = document.getElementById('signup-password').value;
+
+  // Require at least First Name and Last Name
+  const nameParts = full_name.split(/\s+/).filter(Boolean);
+  if (nameParts.length < 2 || nameParts[0].length < 2 || nameParts[nameParts.length - 1].length < 2) {
+    showAuthAlert('Please enter your full name (First Name and Last Name).', 'danger');
+    document.getElementById('signup-name').focus();
+    return;
+  }
+
   if (btn) btn.disabled = true;
 
   try {
-    const full_name = document.getElementById('signup-name').value;
-    const email = document.getElementById('signup-email').value;
-    const password = document.getElementById('signup-password').value;
-
     await apiFetch('/api/auth/signup', {
       method: 'POST',
       body: JSON.stringify({ full_name, email, password })
@@ -537,11 +557,16 @@ document.getElementById('signup-form').addEventListener('submit', async (e) => {
 
     e.target.reset();
 
-    // I-clear ang Login form (para mawala ang daan nga account)
+    // Clear Login form so previous user credentials are removed
     document.getElementById('login-form')?.reset();
     document.getElementById('login-email').value = '';
     document.getElementById('login-password').value = '';
-    
+
+    // Switch back to Log In tab
+    const loginTabBtn = document.querySelector('#authTabs button[data-bs-target="#login-pane"]');
+    if (loginTabBtn) {
+      loginTabBtn.click();
+    }
 
     showAuthAlert('Account created! Please log in with your email and password.', 'success');
   } catch (err) {

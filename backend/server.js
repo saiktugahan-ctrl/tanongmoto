@@ -54,7 +54,6 @@ app.get('/api/db-test', async (req, res) => {
   }
 });
 
-// Phase 3 Quick Browser Test for Gemini AI (Cebuano sample problem)
 app.get('/api/ai-test', async (req, res) => {
   try {
     const sampleDiagnosis = await diagnoseMotorcycle({
@@ -79,6 +78,13 @@ app.get('/api/ai-test', async (req, res) => {
 app.post('/api/auth/signup', async (req, res) => {
   try {
     const { email, password, full_name } = req.body;
+    const cleanName = (full_name || '').trim();
+    const nameParts = cleanName.split(/\s+/).filter(Boolean);
+
+    if (nameParts.length < 2 || nameParts[0].length < 2 || nameParts[nameParts.length - 1].length < 2) {
+      return res.status(400).json({ error: 'Please enter your full name (First Name and Last Name).' });
+    }
+
     if (!email || !password || password.length < 6) {
       return res.status(400).json({ error: 'Valid email and password (min 6 characters) are required.' });
     }
@@ -86,7 +92,7 @@ app.post('/api/auth/signup', async (req, res) => {
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
-      options: { data: { full_name: (full_name || '').trim() } }
+      options: { data: { full_name: cleanName } }
     });
 
     if (error) return res.status(400).json({ error: error.message });

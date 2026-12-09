@@ -122,6 +122,7 @@ export async function diagnoseMotorcycle({ conversation, motorcycle, language })
       const rawText = (response.text || '{}').trim();
       return JSON.parse(rawText);
     } catch (err) {
+      
       lastError = err;
       const isBusy = err?.status === 503 || String(err?.message).includes('503');
       if (!isBusy) throw err;
