@@ -93,6 +93,9 @@ function logout() {
   currentUser = null;
   localStorage.removeItem('tm_token');
   localStorage.removeItem('tm_user');
+  document.getElementById('login-form')?.reset();
+  document.getElementById('login-email').value = '';
+  document.getElementById('login-password').value = '';
   showSection('auth-section');
 }
 
@@ -534,10 +537,11 @@ document.getElementById('signup-form').addEventListener('submit', async (e) => {
 
     e.target.reset();
 
-    const loginTabBtn = document.querySelector('#authTabs button[data-bs-target="#login-pane"]');
-    if (loginTabBtn) {
-      loginTabBtn.click();
-    }
+    // I-clear ang Login form (para mawala ang daan nga account)
+    document.getElementById('login-form')?.reset();
+    document.getElementById('login-email').value = '';
+    document.getElementById('login-password').value = '';
+    
 
     showAuthAlert('Account created! Please log in with your email and password.', 'success');
   } catch (err) {
