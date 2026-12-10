@@ -81,9 +81,17 @@ function getUrgencyMeta(level) {
 // NAVIGATION & AUTH FLOW
 // ==========================================
 function showSection(sectionId) {
-  ['auth-section', 'onboarding-section', 'dashboard-section'].forEach((id) => {
+  ['landing-section', 'auth-section', 'onboarding-section', 'dashboard-section'].forEach((id) => {
     document.getElementById(id)?.classList.toggle('d-none', id !== sectionId);
   });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function openAuth(defaultTab = 'login') {
+  clearAuthAlert();
+  showSection('auth-section');
+  const tabBtn = document.querySelector(`#authTabs button[data-bs-target="#${defaultTab}-pane"]`);
+  if (tabBtn) tabBtn.click();
 }
 
 function saveSession(session, user) {
@@ -508,6 +516,16 @@ function renderChatHistory() {
 // ==========================================
 // EVENT LISTENERS
 // ==========================================
+document.getElementById('landing-login-btn')?.addEventListener('click', () => openAuth('login'));
+document.getElementById('hero-login-btn')?.addEventListener('click', () => openAuth('login'));
+document.getElementById('landing-signup-btn')?.addEventListener('click', () => openAuth('signup'));
+document.getElementById('hero-signup-btn')?.addEventListener('click', () => openAuth('signup'));
+document.getElementById('cta-signup-btn')?.addEventListener('click', () => openAuth('signup'));
+document.getElementById('back-to-landing-btn')?.addEventListener('click', () => {
+  clearAuthAlert();
+  showSection('landing-section');
+});
+
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   clearAuthAlert();
@@ -655,6 +673,18 @@ document.getElementById('chat-form').addEventListener('submit', async (e) => {
     appendDiagnosisResponse(diag, problemSummary);
   } catch (err) {
     removeTypingIndicator();
+    conversation.pop();
+    const box = document.getElementById('chat-messages');
+    box.insertAdjacentHTML(
+      'beforeend',
+      `<div class="msg-row ai">
+        <div class="msg-bubble border border-danger text-danger">
+          <i class="bi bi-exclamation-triangle-fill me-1"></i>
+          ${escapeHtml(err.message || 'Naay error sa AI server. Palihog i-try og send balik.')}
+        </div>
+      </div>`
+    );
+    box.scrollTop = box.scrollHeight;
     showToast(err.message, 'danger');
   } finally {
     sendBtn.disabled = false;
@@ -698,5 +728,5 @@ document.getElementById('maint-date').value = new Date().toISOString().split('T'
 if (authToken) {
   enterAppAfterAuth();
 } else {
-  showSection('auth-section');
+  showSection('landing-section');
 }
