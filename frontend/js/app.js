@@ -22,10 +22,8 @@ const QUICK_STARTER_PROMPTS = [
 ];
 
 const GEN_OPTIONS = {
-  max_new_tokens: 320,
-  do_sample: false,
-  no_repeat_ngram_size: 3,
-  repetition_penalty: 1.35
+  max_new_tokens: 260,
+  do_sample: false
 };
 
 const AI_DISCLAIMERS = {
