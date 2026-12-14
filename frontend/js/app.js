@@ -12,7 +12,7 @@ let conversation = [];
 // CUSTOM FINE-TUNED FLAN-T5-SMALL (EDGE AI IN-BROWSER ONNX)
 // ==========================================
 const CUSTOM_MODEL_ID = 'Newobz14/tanongmoto-flan-t5';
-const MODEL_CACHE_VERSION = 'v2-fixed';
+const MODEL_CACHE_VERSION = 'v3-30ep';
 let customAiGeneratorPromise = null;
 
 const QUICK_STARTER_PROMPTS = [
