@@ -15,6 +15,19 @@ const CUSTOM_MODEL_ID = 'Newobz14/tanongmoto-flan-t5';
 const MODEL_CACHE_VERSION = 'v2-fixed';
 let customAiGeneratorPromise = null;
 
+const QUICK_STARTER_PROMPTS = [
+  'lisod paandaron akong motor kada buntag',
+  'humok kaayo ang front brake',
+  'naay katingad-an nga tingog sa makina'
+];
+
+const GEN_OPTIONS = {
+  max_new_tokens: 320,
+  do_sample: false,
+  no_repeat_ngram_size: 3,
+  repetition_penalty: 1.35
+};
+
 const AI_DISCLAIMERS = {
   Cebuano:
     'Pahimangno: Kini nga tubag gi-generate sa TanongMoto custom-trained FLAN-T5 AI isip giya lamang ug dili mopuli sa lisensyadong mekaniko.',
@@ -39,6 +52,79 @@ const FALLBACK_QUESTIONS = {
   ]
 };
 
+const CATEGORY_CHECK_DEFAULTS = {
+  Brakes: {
+    Cebuano: [
+      'Susiha ang brake fluid level sa master cylinder',
+      'Tan-awa ang gibag-on sa brake pads ug kung naay leak sa brake hose o caliper'
+    ],
+    Tagalog: [
+      'Suriin ang brake fluid level sa master cylinder',
+      'Tingnan ang kapal ng brake pads at kung may tagas sa brake hose o caliper'
+    ],
+    English: [
+      'Check the brake fluid level in the master cylinder',
+      'Inspect brake pad thickness and look for fluid leaks along the brake hose and caliper'
+    ]
+  },
+  Engine: {
+    Cebuano: [
+      'Susiha ang lebel ug kolor sa engine oil',
+      'Tan-awa ang spark plug ug air filter kung hugaw o basa na'
+    ],
+    Tagalog: [
+      'Suriin ang level at kulay ng engine oil',
+      'Tingnan ang spark plug at air filter kung marumi o basa na'
+    ],
+    English: [
+      'Check the engine oil level and condition',
+      'Inspect the spark plug and air filter for dirt, fouling, or wear'
+    ]
+  },
+  Electrical: {
+    Cebuano: [
+      'Susiha ang battery terminals kung luag o naay taya',
+      'I-test kung hayag pa ba ang headlight ug kusog ba ang busina'
+    ],
+    Tagalog: [
+      'Suriin ang battery terminals kung maluwag o may kalawang',
+      'Subukan kung maliwanag pa ang headlight at malakas ang busina'
+    ],
+    English: [
+      'Check battery terminals for looseness or corrosion',
+      'Test headlight brightness and horn strength to gauge battery health'
+    ]
+  },
+  Tires: {
+    Cebuano: [
+      'Susiha ang hangin (PSI) sa atubangan ug luyo nga ligid',
+      'Tan-awa kung naay lansang, gisi, o hilis na kaayo ang tread sa ligid'
+    ],
+    Tagalog: [
+      'Suriin ang hangin (PSI) ng harap at likod na gulong',
+      'Tingnan kung may pako, hiwa, o pudpod na ang tread ng gulong'
+    ],
+    English: [
+      'Check front and rear tire pressure (PSI)',
+      'Inspect tire treads for nails, cracks, or uneven wear'
+    ]
+  },
+  Others: {
+    Cebuano: [
+      'Susiha ang chain tension, shock absorber, ug steering bearing',
+      'Tan-awa kung naay luag nga bolts o katingad-an nga pag-uyog'
+    ],
+    Tagalog: [
+      'Suriin ang chain tension, shock absorber, at steering bearing',
+      'Tingnan kung may maluwag na bolts o kakaibang alog'
+    ],
+    English: [
+      'Inspect chain tension, shock absorbers, and steering head bearings',
+      'Check for loose bolts or abnormal vibration'
+    ]
+  }
+};
+
 function updateTypingText(message) {
   const el = document.querySelector('#typing-indicator .msg-bubble');
   if (el) {
@@ -54,10 +140,18 @@ function extractAiField(text, fieldName) {
 
 function splitAiItems(raw) {
   if (!raw) return [];
+  const seen = new Set();
   return raw
     .split(';')
-    .map((s) => s.replace(/^[\s\-•]+/, '').trim())
-    .filter(Boolean);
+    .map((s) => s.replace(/^[\s\-•]+/, '').replace(/\b(\w+)(?:\s+\1){2,}\b/gi, '$1').trim())
+    .filter((item) => {
+      if (!item || item.length < 4) return false;
+      const key = item.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 4);
 }
 
 async function getCustomFlanT5() {
@@ -95,9 +189,14 @@ async function getCustomFlanT5() {
 
 function parseFlanOutput(generatedText, lang) {
   const needsInfoRaw = extractAiField(generatedText, 'NEEDS_INFO').toLowerCase();
-  const category = extractAiField(generatedText, 'CATEGORY') || 'Others';
+  const rawCat = extractAiField(generatedText, 'CATEGORY') || 'Others';
+  const category = ['Engine', 'Electrical', 'Brakes', 'Tires', 'Others'].find(
+    (c) => c.toLowerCase() === rawCat.toLowerCase()
+  ) || 'Others';
   const urgency = extractAiField(generatedText, 'URGENCY') || 'Check soon';
-  const reply = extractAiField(generatedText, 'REPLY') || generatedText;
+  const reply = (extractAiField(generatedText, 'REPLY') || generatedText)
+    .replace(/\b(\w+)(?:\s+\1){2,}\b/gi, '$1')
+    .trim();
   const questions = splitAiItems(extractAiField(generatedText, 'QUESTIONS'));
   const causes = splitAiItems(extractAiField(generatedText, 'CAUSES'));
   const checks = splitAiItems(extractAiField(generatedText, 'CHECKS'));
@@ -121,8 +220,13 @@ async function runCustomFlanT5Diagnosis({ conversation: conv, motorcycle, langua
   const userMessages = conv
     .filter((m) => m.role === 'user' && m.text && m.text.trim())
     .map((m) => m.text.trim());
-  const userTurns = Math.max(1, userMessages.length);
-  const recentSymptoms = userMessages.slice(-2).join(', ') || 'Motorcycle problem';
+  const latestMsg = userMessages[userMessages.length - 1] || 'Motorcycle problem';
+  const isNewQuickPrompt =
+    userMessages.length >= 2 && QUICK_STARTER_PROMPTS.includes(latestMsg.toLowerCase());
+
+  const effectiveMessages = isNewQuickPrompt ? [latestMsg] : userMessages.slice(-2);
+  const userTurns = effectiveMessages.length;
+  const recentSymptoms = effectiveMessages.join(', ');
   const lang = ['Cebuano', 'Tagalog', 'English'].includes(language) ? language : 'Cebuano';
   const bikeStr =
     motorcycle && (motorcycle.brand || motorcycle.model)
@@ -132,38 +236,38 @@ async function runCustomFlanT5Diagnosis({ conversation: conv, motorcycle, langua
   const generator = await getCustomFlanT5();
   updateTypingText('Generating diagnosis with TanongMoto FLAN-T5...');
 
-  const turnNum = Math.min(userTurns, 2);
+  const turnNum = isNewQuickPrompt ? 2 : Math.min(userTurns, 2);
   const prompt = `diagnose motorcycle | language: ${lang} | turn: ${turnNum} | bike: ${bikeStr} | symptoms: ${recentSymptoms}`;
-  let output = await generator(prompt, {
-    max_new_tokens: 240,
-    do_sample: false,
-    repetition_penalty: 1.15
-  });
+  let output = await generator(prompt, GEN_OPTIONS);
   let generatedText = (output?.[0]?.generated_text || '').trim();
   let parsed = parseFlanOutput(generatedText, lang);
 
-  // If Turn 2 still produced no causes, force a detailed diagnosis pass
-  if (userTurns >= 2 && parsed.causes.length === 0) {
+  if (turnNum >= 2 && parsed.causes.length === 0) {
     const forcePrompt = `diagnose motorcycle | language: ${lang} | turn: 2 | bike: ${bikeStr} | symptoms: ${recentSymptoms}, full diagnosis needed`;
-    output = await generator(forcePrompt, {
-      max_new_tokens: 240,
-      do_sample: false,
-      repetition_penalty: 1.15
-    });
+    output = await generator(forcePrompt, GEN_OPTIONS);
     generatedText = (output?.[0]?.generated_text || '').trim();
     parsed = parseFlanOutput(generatedText, lang);
   }
 
   const needsMoreInfo = parsed.askedFollowUp && parsed.causes.length === 0;
-  const finalQuestions = parsed.questions.length ? parsed.questions : FALLBACK_QUESTIONS[lang] || FALLBACK_QUESTIONS.Cebuano;
+  const finalQuestions = parsed.questions.length
+    ? parsed.questions
+    : FALLBACK_QUESTIONS[lang] || FALLBACK_QUESTIONS.Cebuano;
+  const categoryFallbackChecks =
+    (CATEGORY_CHECK_DEFAULTS[parsed.category] || CATEGORY_CHECK_DEFAULTS.Others)[lang] ||
+    CATEGORY_CHECK_DEFAULTS.Others.Cebuano;
 
   return {
     needs_more_info: needsMoreInfo,
     reply_message: parsed.reply,
     follow_up_questions: needsMoreInfo ? finalQuestions : [],
     category: parsed.category,
-    likely_causes: needsMoreInfo ? [] : parsed.causes.length ? parsed.causes : ['Needs physical inspection by a mechanic'],
-    what_to_check_first: needsMoreInfo ? [] : parsed.checks.length ? parsed.checks : ['Check battery, oil level, brakes, and tires'],
+    likely_causes: needsMoreInfo
+      ? []
+      : parsed.causes.length
+        ? parsed.causes
+        : [lang === 'English' ? 'Needs physical inspection by a mechanic' : 'Kinahanglan og inspeksyon sa mekaniko'],
+    what_to_check_first: needsMoreInfo ? [] : parsed.checks.length ? parsed.checks : categoryFallbackChecks,
     urgency_level: parsed.urgency,
     when_to_see_mechanic: needsMoreInfo ? '' : parsed.mechanic,
     disclaimer: AI_DISCLAIMERS[lang] || AI_DISCLAIMERS.Cebuano
